@@ -3516,13 +3516,28 @@
               <td style="color:var(--success);font-weight:700;">+${fmtSecret(supDisc)}</td>
               <td>${fmtSecret(s.totalPaid)}</td>
               <td style="color:${rem > 0 ? 'var(--danger)' : 'var(--success)'}; font-weight:700;">${fmtSecret(rem)}</td>
-              <td>
+              <td style="white-space:nowrap;">
                 <button class="btn btn-primary btn-sm" onclick="paySupplierDebt('${s.id}')">سداد دفعة</button>
                 <button class="btn btn-outline btn-sm" onclick="viewSupplierStatement('${s.id}')">كشف حساب</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteSupplierManual('${s.id}')">حذف</button>
               </td>
             </tr>
           `;
         }).join('');
+  }
+
+  function deleteSupplierManual(supId) {
+    const s = db.suppliers.find(x => x.id === supId);
+    if (!s) return;
+    const rem = (Number(s.totalPurchased) || 0) - (Number(s.totalPaid) || 0);
+    const msg = Math.abs(rem) > 0.01
+      ? `تنبيه: المورد (${s.name}) عليه رصيد متبقي (${fmt(rem)} ج). هل أنت متأكد من حذفه يدوياً؟`
+      : `هل أنت متأكد من حذف المورد (${s.name}) يدوياً؟`;
+    if (!confirm(msg)) return;
+    if (activeSupplierId === s.id) activeSupplierId = '';
+    db.suppliers = db.suppliers.filter(x => x.id !== supId);
+    saveDB();
+    refreshAll();
   }
 
   function viewSupplierStatement(supId) {
