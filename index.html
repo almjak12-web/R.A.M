@@ -725,7 +725,7 @@
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <h3 style="margin:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> حسابات العملاء والمديونيات (الآجل)</h3>
-          <input type="text" id="cust-filter" placeholder="بحث بالاسم أو الهاتف أو الكود..." oninput="renderCustomers()" style="width:260px;" />
+          <input type="text" id="cust-filter" placeholder="بحث باسم العميل..." oninput="renderCustomers()" style="width:260px;" />
         </div>
         <div class="table-wrap">
           <table>
@@ -3376,9 +3376,7 @@
     const list = Array.isArray(db.manualCredits) ? db.manualCredits : [];
     const q = (document.getElementById('cust-filter')?.value || '').trim().toLowerCase();
     const filtered = !q ? list : list.filter(m =>
-      (m.customerName || '').toLowerCase().includes(q) ||
-      (m.txType || '').toLowerCase().includes(q) ||
-      (m.note || '').toLowerCase().includes(q)
+      (m.customerName || '').toLowerCase().includes(q)
     );
 
     if (!filtered.length) {
@@ -3407,7 +3405,7 @@
     const tbody = document.getElementById('customers-body');
     if (!tbody) return;
     const q = (document.getElementById('cust-filter')?.value || '').trim().toLowerCase();
-    const list = !q ? db.customers : db.customers.filter(c => (c.name || '').toLowerCase().includes(q) || (c.phone || '').toLowerCase().includes(q));
+    const list = !q ? db.customers : db.customers.filter(c => (c.name || '').toLowerCase().includes(q));
     const canEdit = isSetupModeOpen();
     tbody.innerHTML = !list.length
       ? `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا يوجد عملاء.</td></tr>`
