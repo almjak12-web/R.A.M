@@ -679,8 +679,12 @@
         </p>
         <div class="form-row" style="margin-bottom:0;">
           <div class="form-group" style="flex:2;">
-            <label>العميل *</label>
-            <select id="man-credit-cust-id"></select>
+            <label>العميل (ابحث بالاسم أو الكود أو اضغط للفتح) *</label>
+            <div class="combo-wrap" data-combo="man-credit-cust">
+              <input type="text" id="man-credit-cust-search" class="combo-input" placeholder="ابحث باسم العميل أو اضغط للفتح..." autocomplete="off" />
+              <input type="hidden" id="man-credit-cust-id" value="" />
+              <div id="man-credit-cust-menu" class="combo-menu"></div>
+            </div>
           </div>
           <div class="form-group">
             <label>نوع المعاملة *</label>
@@ -3227,14 +3231,33 @@
       : `الرصيد السابق عليه: <strong style="color:${prevDebt > 0 ? 'var(--danger)' : 'var(--success)'};">${fmt(prevDebt)} ج</strong> | بعد الفاتورة: <strong>${fmt(prevDebt + curCredit)} ج</strong>`;
   }
 
+  function getManualCreditCustomerCandidates() {
+    return db.customers.map(c => ({
+      value: c.id,
+      title: c.name,
+      meta: `${c.id} | آجل: ${fmt(Math.max(0, c.totalBought - c.totalPaid))} ج`,
+      searchText: `${c.name} ${c.id} ${c.phone || ''}`
+    }));
+  }
+
   function populateManualCreditCustomerSelect() {
-    const sel = document.getElementById('man-credit-cust-id');
-    if (!sel) return;
-    const prev = sel.value;
-    sel.innerHTML = db.customers.length
-      ? db.customers.map(c => `<option value="${c.id}">${c.name} (آجل حالي: ${fmt(Math.max(0, c.totalBought - c.totalPaid))} ج)</option>`).join('')
-      : `<option value="">أضف عميلاً أولاً من الأعلى</option>`;
-    if (prev && db.customers.some(c => c.id === prev)) sel.value = prev;
+    const hiddenEl = document.getElementById('man-credit-cust-id');
+    const inputEl = document.getElementById('man-credit-cust-search');
+    if (!hiddenEl) return;
+    if (!db.customers.length) {
+      hiddenEl.value = '';
+      if (inputEl) inputEl.value = '';
+      return;
+    }
+    if (!hiddenEl.value || !db.customers.some(c => c.id === hiddenEl.value)) {
+      hiddenEl.value = db.customers[0].id;
+    }
+    if (comboConfigs['man-credit-cust-search']) {
+      syncComboTextFromHidden(comboConfigs['man-credit-cust-search']);
+    } else if (inputEl) {
+      const chosen = db.customers.find(c => c.id === hiddenEl.value);
+      if (chosen) inputEl.value = `${chosen.name} — ${chosen.id}`;
+    }
   }
 
   function addManualCustomerCredit() {
@@ -4155,6 +4178,7 @@
     setupComboPicker({ inputId: 'ret-sup-id-search', hiddenId: 'ret-sup-id', menuId: 'ret-sup-id-menu', getItems: () => getSupplierSearchCandidates(false) });
     setupComboPicker({ inputId: 'ret-sup-item-search', hiddenId: 'ret-sup-item', menuId: 'ret-sup-item-menu', getItems: getItemSearchCandidates });
     setupComboPicker({ inputId: 'qr-item-search', hiddenId: 'qr-item-select', menuId: 'qr-item-menu', getItems: getItemSearchCandidates, onChange: val => { if (val) generateQRLabels(); } });
+    setupComboPicker({ inputId: 'man-credit-cust-search', hiddenId: 'man-credit-cust-id', menuId: 'man-credit-cust-menu', getItems: getManualCreditCustomerCandidates, allowEmpty: false });
   }
 
   function populateSelects() {
