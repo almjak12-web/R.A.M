@@ -1236,6 +1236,25 @@
         </div>
       </div>
 
+      <div class="card" style="margin-bottom:20px; border-top:3px solid #16a34a; background:#f0fdf4;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0; color:#14532d;">💾 الحفظ التلقائي المباشر في مجلد أو فلاشة (USB)</h3>
+            <p style="font-size:13px; color:#166534; margin:4px 0 0;">
+              اختر مجلداً على الكمبيوتر أو الفلاشة مرة واحدة، وسيقوم البرنامج تلقائياً بعد كل حركة بكتابة ملف <code>RAM_AutoBackup_Latest.json</code> وملف بتاريخ اليوم داخله لحماية بياناتك عند انقطاع الكهرباء.
+            </p>
+          </div>
+          <span id="auto-dir-badge" style="padding:5px 12px; border-radius:20px; font-size:12px; font-weight:800; background:#dcfce7; color:#166534;">غير محدد</span>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px;">
+          <button type="button" class="btn btn-success" onclick="pickAutoBackupDirectory()">📁 تحديد مجلد / فلاشة الحفظ التلقائي</button>
+          <button type="button" class="btn btn-outline btn-sm" id="auto-dir-now-btn" style="display:none;" onclick="runAutoBackupWrite(true)">حفظ نسخة فورية في المجلد الآن</button>
+          <button type="button" class="btn btn-outline btn-sm" id="auto-dir-clear-btn" style="display:none; border-color:#fca5a5; color:#991b1b;" onclick="clearAutoBackupDirectory()">إلغاء ربط المجلد</button>
+        </div>
+        <div id="auto-dir-status-label" style="font-size:12px; color:#15803d; margin-top:8px;">لم يتم اختيار مجلد حفظ تلقائي بعد (يعمل على Chrome و Edge على الكمبيوتر).</div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <h3 style="margin-top:0;"><span class="ico"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span> تصدير نسخة احتياطية (JSON)</h3>
@@ -1605,6 +1624,8 @@
     ensureMetaStamp();
     if (!isApplyingRemoteState) db._meta.updatedAt = Date.now();
     localStorage.setItem(DB_KEY, JSON.stringify(db));
+    hasUnsavedBackupChanges = true;
+    scheduleAutoBackup();
     scheduleCloudPush();
   }
 
@@ -2275,7 +2296,7 @@
       case 'shortages': renderShortagesPage(); break;
       case 'qrprint': populateSelects(); generateQRLabels(); break;
       case 'stocktake': renderStocktake(); break;
-      case 'backup': loadFirebaseConfigInputs(); break;
+      case 'backup': loadFirebaseConfigInputs(); updateAutoDirUI(); break;
       default: refreshAll();
     }
   }
@@ -3180,8 +3201,20 @@
         c.totalBought = (Number(c.totalBought) || 0) - cleanDisc;
       }
       if (cleanAmt > 0) {
+        if (!Array.isArray(db.customerPayments)) db.customerPayments = [];
+        const payStamp = nowStr();
+        const payDay = todayStr();
         c.totalPaid = (Number(c.totalPaid) || 0) + cleanAmt;
-        db.treasuryLogs.unshift({ date: nowStr(), desc: `تحصيل آجل من العميل: ${c.name}`, method: mKey, inAmt: cleanAmt, outAmt: 0 });
+        db.customerPayments.unshift({
+          id: 'CPAY-' + Date.now().toString().slice(-6),
+          date: payDay,
+          timestamp: payStamp,
+          customerId: c.id,
+          customerName: c.name,
+          amount: cleanAmt,
+          method: mKey
+        });
+        db.treasuryLogs.unshift({ date: payStamp, desc: `تحصيل آجل من العميل: ${c.name}`, method: mKey, inAmt: cleanAmt, outAmt: 0 });
       }
       saveDB(); closePaymentModal(); refreshAll();
     } else if (pendingPaymentCtx.mode === 'supplier') {
@@ -3451,25 +3484,104 @@
 
   function viewCustomerStatement(custId) {
     const c = db.customers.find(x => x.id === custId);
-    const invs = db.sales.filter(s => s.customerId === custId);
-    const rem = c.totalBought - c.totalPaid;
-    let tableHtml = `<table><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الأصناف</th><th>الصافي</th><th>المدفوع</th><th>الآجل</th></tr></thead><tbody>`;
+    if (!c) return;
+    const invs = db.sales.filter(s => s.customerId === custId && !s.voided);
     const manCreds = (db.manualCredits || []).filter(m => m.customerId === custId);
+    const pays = (db.customerPayments || []).filter(p => p.customerId === custId);
+    const discs = (db.customerDiscounts || []).filter(d => d.customerId === custId);
+    const rem = (Number(c.totalBought) || 0) - (Number(c.totalPaid) || 0);
+
+    const ops = [];
+
+    if (Number(c.openingDebt || 0) > 0) {
+      ops.push({
+        sortKey: '0000-00-00',
+        code: 'OPEN',
+        date: 'رصيد سابق',
+        desc: '<strong>رصيد آجل افتتاحي سابق</strong>',
+        addedCredit: Number(c.openingDebt) || 0,
+        paidAmt: 0,
+        rowBg: '#fffbeb'
+      });
+    }
+
     manCreds.forEach(m => {
       const descTxt = `<strong>${m.txType}</strong>${m.note && m.note !== '-' ? ` — <small>${m.note}</small>` : ''}`;
-      tableHtml += `<tr style="background:#f0f9ff;"><td><strong>${m.id}</strong></td><td>${m.date}</td><td>${descTxt}</td><td>${fmt(m.amount)} ج</td><td>0.00 ج</td><td><strong>${fmt(m.amount)} ج</strong></td></tr>`;
+      ops.push({
+        sortKey: m.date || '',
+        code: m.id,
+        date: m.date || '-',
+        desc: descTxt,
+        addedCredit: Number(m.amount) || 0,
+        paidAmt: 0,
+        rowBg: '#f0f9ff'
+      });
     });
+
     invs.forEach(s => {
-      const paid = s.payments.cash + s.payments.vfcash + s.payments.instapay;
+      const p = s.payments || {};
+      const paid = (Number(p.cash) || 0) + (Number(p.vfcash) || 0) + (Number(p.instapay) || 0);
+      const credit = Number(p.credit) || 0;
       const linesHtml = (s.lines || []).map(l => {
         const it = db.items.find(i => i.id === l.itemId);
         return `${it ? it.name : l.itemId} (${l.qty} × ${fmt(l.sellPrice)} ج)`;
       }).join('<br>');
-      tableHtml += `<tr><td><strong>${s.id}</strong></td><td>${s.date}</td><td>${linesHtml}</td><td>${fmt(s.netTotal)} ج</td><td>${fmt(paid)} ج</td><td>${fmt(s.payments.credit)} ج</td></tr>`;
+      ops.push({
+        sortKey: s.date || '',
+        code: s.id,
+        date: s.date || '-',
+        desc: `<strong>فاتورة مبيعات</strong><br>${linesHtml}`,
+        addedCredit: credit,
+        paidAmt: paid,
+        rowBg: ''
+      });
     });
+
+    pays.forEach(p => {
+      const timePart = p.timestamp ? `<br><small style="color:var(--muted);">${p.timestamp}</small>` : '';
+      ops.push({
+        sortKey: p.date || '',
+        code: p.id,
+        date: `${p.date || '-'}${timePart}`,
+        desc: `<span style="color:var(--success); font-weight:700;">سداد / تحصيل من العميل</span> — <small>${methodLabel(p.method)}</small>`,
+        addedCredit: 0,
+        paidAmt: Number(p.amount) || 0,
+        rowBg: '#f0fdf4'
+      });
+    });
+
+    discs.forEach(d => {
+      ops.push({
+        sortKey: d.date || '',
+        code: d.id,
+        date: d.date || '-',
+        desc: `<span style="color:#b45309; font-weight:700;">خصم تسوية عند السداد</span> — <small>${d.reason || '-'}</small>`,
+        addedCredit: -Math.abs(Number(d.amount) || 0),
+        paidAmt: 0,
+        rowBg: '#fffbeb'
+      });
+    });
+
+    ops.sort((a, b) => (a.sortKey || '').localeCompare(b.sortKey || ''));
+
+    let tableHtml = `<table><thead><tr><th>الرقم</th><th>التاريخ</th><th>العملية / البيان</th><th>مضاف للآجل</th><th>مسدد</th></tr></thead><tbody>`;
+    if (!ops.length) {
+      tableHtml += `<tr><td colspan="5" style="text-align:center;color:var(--muted);">لا توجد عمليات مسجلة على هذا العميل.</td></tr>`;
+    } else {
+      ops.forEach(op => {
+        const addTxt = op.addedCredit > 0
+          ? `<strong style="color:var(--danger);">+${fmt(op.addedCredit)} ج</strong>`
+          : (op.addedCredit < 0 ? `<strong style="color:#b45309;">${fmt(op.addedCredit)} ج</strong>` : '-');
+        const paidTxt = op.paidAmt > 0
+          ? `<strong style="color:var(--success);">${fmt(op.paidAmt)} ج</strong>`
+          : '-';
+        tableHtml += `<tr style="${op.rowBg ? `background:${op.rowBg};` : ''}"><td><strong>${op.code}</strong></td><td>${op.date}</td><td>${op.desc}</td><td>${addTxt}</td><td>${paidTxt}</td></tr>`;
+      });
+    }
     tableHtml += `</tbody></table>`;
+
     const meta = `<strong>العميل:</strong> ${c.name} &nbsp;|&nbsp; <strong>الهاتف:</strong> ${c.phone || '-'}`;
-    const footer = `<strong>إجمالي المسحوبات:</strong> ${fmt(c.totalBought)} ج &nbsp;|&nbsp; <strong>المسدد:</strong> ${fmt(c.totalPaid)} ج &nbsp;|&nbsp; <strong>المتبقي:</strong> ${fmt(rem)} ج`;
+    const footer = `<strong>إجمالي المسحوبات:</strong> ${fmt(c.totalBought)} ج &nbsp;|&nbsp; <strong>إجمالي المسدد:</strong> ${fmt(c.totalPaid)} ج &nbsp;|&nbsp; <strong>المتبقي عليه:</strong> <span style="color:${rem > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:800;">${fmt(rem)} ج</span>`;
     openModal('كشف حساب عميل: ' + c.name, `<p>${meta}</p>${tableHtml}<p style="margin-top:10px;">${footer}</p>`, wrapA4Document(`كشف حساب عميل: ${c.name}`, meta, tableHtml, footer));
   }
 
@@ -4047,6 +4159,191 @@
     saveDB(); refreshAll();
   }
 
+  // =========================================================================
+  // LOCAL AUTO-BACKUP FOLDER (File System Access API + IndexedDB Handle)
+  // =========================================================================
+  const AUTO_DIR_IDB_NAME = 'ram_autobackup_idb_v1';
+  const AUTO_DIR_STORE = 'handles';
+  let autoBackupDirHandle = null;
+  let autoBackupTimer = null;
+  let lastAutoBackupText = '';
+  let hasUnsavedBackupChanges = false;
+
+  function openAutoDirIDB() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('No IDB')); return; }
+      const req = indexedDB.open(AUTO_DIR_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(AUTO_DIR_STORE)) {
+          req.result.createObjectStore(AUTO_DIR_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveDirHandleToIDB(handle) {
+    try {
+      const idb = await openAutoDirIDB();
+      const tx = idb.transaction(AUTO_DIR_STORE, 'readwrite');
+      tx.objectStore(AUTO_DIR_STORE).put(handle, 'dirHandle');
+    } catch (e) {}
+  }
+
+  async function loadDirHandleFromIDB() {
+    try {
+      const idb = await openAutoDirIDB();
+      return await new Promise((resolve) => {
+        const tx = idb.transaction(AUTO_DIR_STORE, 'readonly');
+        const req = tx.objectStore(AUTO_DIR_STORE).get('dirHandle');
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function clearDirHandleFromIDB() {
+    try {
+      const idb = await openAutoDirIDB();
+      const tx = idb.transaction(AUTO_DIR_STORE, 'readwrite');
+      tx.objectStore(AUTO_DIR_STORE).delete('dirHandle');
+    } catch (e) {}
+  }
+
+  function updateAutoDirUI(permState = 'unknown') {
+    const badge = document.getElementById('auto-dir-badge');
+    const lbl = document.getElementById('auto-dir-status-label');
+    const nowBtn = document.getElementById('auto-dir-now-btn');
+    const clrBtn = document.getElementById('auto-dir-clear-btn');
+    if (!badge || !lbl) return;
+
+    if (!window.showDirectoryPicker) {
+      badge.textContent = 'غير مدعوم على هذا المتصفح';
+      badge.style.background = '#e2e8f0'; badge.style.color = '#334155';
+      lbl.textContent = 'الحفظ التلقائي في مجلد يعمل على متصفح Chrome أو Edge على الكمبيوتر.';
+      return;
+    }
+
+    if (!autoBackupDirHandle) {
+      badge.textContent = 'غير محدد';
+      badge.style.background = '#e2e8f0'; badge.style.color = '#334155';
+      lbl.textContent = 'لم يتم اختيار مجلد حفظ تلقائي بعد. اضغط «تحديد مجلد / فلاشة الحفظ التلقائي» لتفعيله.';
+      if (nowBtn) nowBtn.style.display = 'none';
+      if (clrBtn) clrBtn.style.display = 'none';
+      return;
+    }
+
+    if (nowBtn) nowBtn.style.display = 'inline-flex';
+    if (clrBtn) clrBtn.style.display = 'inline-flex';
+
+    if (permState === 'prompt') {
+      badge.textContent = `مجلد: ${autoBackupDirHandle.name} (بانتظار السماح)`;
+      badge.style.background = '#fef3c7'; badge.style.color = '#92400e';
+      lbl.textContent = `المجلد المحفوظ: (${autoBackupDirHandle.name}) — اضغط «حفظ نسخة فورية في المجلد الآن» لتأكيد صلاحية الكتابة لهذه الجلسة.`;
+    } else {
+      badge.textContent = `مفعّل ✓ (${autoBackupDirHandle.name})`;
+      badge.style.background = '#dcfce7'; badge.style.color = '#166534';
+      lbl.textContent = lastAutoBackupText
+        ? `المجلد: (${autoBackupDirHandle.name}) — آخر حفظ تلقائي: ${lastAutoBackupText}`
+        : `المجلد: (${autoBackupDirHandle.name}) — جاهز للحفظ التلقائي بعد كل حركة.`;
+    }
+  }
+
+  async function pickAutoBackupDirectory() {
+    if (!window.showDirectoryPicker) {
+      alert('متصفحك الحالي لا يدعم اختيار مجلد مباشر. استخدم Google Chrome أو Microsoft Edge على الكمبيوتر.');
+      return;
+    }
+    try {
+      const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      autoBackupDirHandle = handle;
+      await saveDirHandleToIDB(handle);
+      await runAutoBackupWrite(true);
+    } catch (e) {
+      if (e && e.name !== 'AbortError') {
+        alert('تعذر الوصول إلى المجلد المختار.');
+      }
+    }
+  }
+
+  async function clearAutoBackupDirectory() {
+    if (!confirm('إلغاء ربط مجلد الحفظ التلقائي؟')) return;
+    autoBackupDirHandle = null;
+    lastAutoBackupText = '';
+    await clearDirHandleFromIDB();
+    updateAutoDirUI();
+  }
+
+  async function runAutoBackupWrite(interactive = false) {
+    if (!autoBackupDirHandle) return false;
+    try {
+      let perm = await autoBackupDirHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') {
+        if (interactive) {
+          perm = await autoBackupDirHandle.requestPermission({ mode: 'readwrite' });
+        } else {
+          updateAutoDirUI('prompt');
+          return false;
+        }
+      }
+      if (perm !== 'granted') {
+        updateAutoDirUI('prompt');
+        return false;
+      }
+
+      const jsonStr = JSON.stringify(db, null, 2);
+
+      // 1. Write rolling latest backup file
+      const latestHandle = await autoBackupDirHandle.getFileHandle('RAM_AutoBackup_Latest.json', { create: true });
+      const w1 = await latestHandle.createWritable();
+      await w1.write(jsonStr);
+      await w1.close();
+
+      // 2. Write daily dated backup file
+      const dailyName = `RAM_Backup_${todayStr()}.json`;
+      const dailyHandle = await autoBackupDirHandle.getFileHandle(dailyName, { create: true });
+      const w2 = await dailyHandle.createWritable();
+      await w2.write(jsonStr);
+      await w2.close();
+
+      lastAutoBackupText = formatCloudTimestamp(new Date());
+      hasUnsavedBackupChanges = false;
+      updateAutoDirUI('granted');
+      if (interactive) alert(`تم حفظ النسخة الاحتياطية تلقائياً داخل مجلد (${autoBackupDirHandle.name}) بنجاح.`);
+      return true;
+    } catch (err) {
+      updateAutoDirUI('prompt');
+      return false;
+    }
+  }
+
+  function scheduleAutoBackup() {
+    if (!autoBackupDirHandle) return;
+    clearTimeout(autoBackupTimer);
+    autoBackupTimer = setTimeout(() => runAutoBackupWrite(false), 1200);
+  }
+
+  async function initAutoBackupFolder() {
+    const savedHandle = await loadDirHandleFromIDB();
+    if (savedHandle) {
+      autoBackupDirHandle = savedHandle;
+      const perm = await savedHandle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+      updateAutoDirUI(perm);
+    } else {
+      updateAutoDirUI();
+    }
+  }
+
+  window.addEventListener('beforeunload', (e) => {
+    if (hasUnsavedBackupChanges) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
   // BACKUP & RESTORE
   function exportBackup() {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
@@ -4054,6 +4351,7 @@
     a.href = URL.createObjectURL(blob);
     a.download = `RAM_backup_${todayStr()}.json`;
     a.click();
+    hasUnsavedBackupChanges = false;
   }
 
   function importBackup(event) {
@@ -4422,6 +4720,7 @@
   loadDB();
   ensureMetaStamp();
   loadFirebaseConfigInputs();
+  initAutoBackupFolder();
   refreshAll();
   startAutoCloudSyncLoop();
   pullFromFirebaseCloud(false);
