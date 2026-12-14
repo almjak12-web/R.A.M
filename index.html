@@ -302,6 +302,8 @@
         <button class="btn btn-outline btn-sm mobile-menu-btn" id="mobile-menu-btn" onclick="toggleMobileSidebar()" aria-label="القائمة">
           <span class="ico"><svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></span>
         </button>
+        <button type="button" class="btn btn-warning btn-sm" id="undo-op-btn" onclick="undoLastOperation()" title="تراجع عن آخر عملية قمت بها">↶ تراجع</button>
+        <button type="button" class="btn btn-outline btn-sm" id="nav-back-btn" onclick="goBackSection()" title="رجوع للصفحة السابقة">← رجوع</button>
         <h1 id="page-title">R.A.M — ملخص المحل</h1>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -480,7 +482,10 @@
     <!-- 2B. E-PAYMENT MONTHLY RECONCILIATION (DYNAMIC ACCOUNTS / LINES / DRAWERS) -->
     <section id="sec-epay" class="section">
       <div class="card" style="margin-bottom:18px; border-top:3px solid #0284c7;">
-        <h3 style="margin-top:0;">إدارة الحسابات والخطوط والأدراج (أضف أو عدّل أو احذف بحرية)</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+          <h3 style="margin:0;">إدارة الحسابات والخطوط والأدراج (أضف أو عدّل أو احذف بحرية)</h3>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openAddCapitalToOpeningModal()">+ إضافة فلوس لبداية رأس المال (بدون ربح)</button>
+        </div>
         <p style="font-size:12.5px; color:var(--muted); margin-top:0;">
           أضف أي عدد من حسابات <strong>إنستاباي</strong> (مثل: بنك ابانوب، بنك روماني)، أو <strong>خطوط فودافون كاش</strong> (خط ١، خط ٢...)، أو <strong>الأدراج</strong> (درج ١، درج ٢)، أو <strong>الماكينات</strong>.
         </p>
@@ -509,17 +514,36 @@
       <div class="grid-2">
         <div class="card" style="border-top:3px solid var(--primary);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <h3 style="margin:0;">١. أرصدة بداية الشهر (أساس المقارنة)</h3>
+            <h3 style="margin:0;">١. رأس مال البداية والإجمالي بعد الأرباح</h3>
             <span id="epay-month-badge" class="badge-ok"></span>
           </div>
-          <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px; margin-bottom:12px;">
-            <div style="font-size:12px; color:#1e40af;">إجمالي سيولة بداية الشهر المعتمدة (لكل الحسابات والأدراج):</div>
-            <div id="epay-opening-total-display" style="font-size:22px; font-weight:800; color:#1e3a8a; margin-top:2px;">0.00 ج</div>
-            <div id="epay-opening-breakdown" style="font-size:12px; color:#334155; margin-top:6px; line-height:1.6;"></div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:11px;">
+              <div style="font-size:12px; color:#1e40af; font-weight:700;">١) إجمالي البداية (رأس المال المعتمد):</div>
+              <div id="epay-opening-total-display" style="font-size:20px; font-weight:800; color:#1e3a8a; margin-top:3px;">0.00 ج</div>
+            </div>
+            <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:11px;">
+              <div style="font-size:12px; color:#166534; font-weight:700;">٢) الإجمالي بعد الأرباح الجديدة (للبيان):</div>
+              <div id="epay-after-profit-total-display" style="font-size:20px; font-weight:800; color:#15803d; margin-top:3px;">0.00 ج</div>
+            </div>
           </div>
+
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:10px;">
+            <label style="display:block; margin-bottom:6px; color:#0f172a;">تحديد أو إضافة على إجمالي رأس مال البداية (رقم واحد بدون تقسيم):</label>
+            <div class="form-row" style="margin-bottom:0;">
+              <div class="form-group" style="flex:2;">
+                <input type="number" id="epay-single-capital-input" min="0" step="any" placeholder="اكتب المبلغ الإجمالي..." />
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="setSingleTotalOpeningCapital('set')">اعتماد كإجمالي البداية</button>
+              <button type="button" class="btn btn-success btn-sm" onclick="setSingleTotalOpeningCapital('add')">+ إضافة على القديم</button>
+            </div>
+          </div>
+
+          <div id="epay-opening-breakdown" style="font-size:11.5px; color:#475569; margin-bottom:8px; line-height:1.5;"></div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="captureCurrentAsMonthOpening()">اعتماد الأرصدة الحالية كبداية الشهر</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="openEditOpeningBalancesModal()">تعديل أرصدة بداية الشهر يدوياً</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="captureCurrentAsMonthOpening()">اعتماد الأرصدة الحالية كبداية الشهر</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openEditOpeningBalancesModal()">تعديل تفصيلي للخانات</button>
           </div>
         </div>
 
@@ -1620,11 +1644,105 @@
     }
   }
 
-  function saveDB() {
+  // =========================================================================
+  // UNDO LAST OPERATION (تراجع عن آخر عملية)
+  // =========================================================================
+  const UNDO_STACK_MAX = 20;
+  let opUndoStack = [];
+  let isUndoingOperation = false;
+
+  function stripTransientState(obj) {
+    const copy = JSON.parse(JSON.stringify(obj || {}));
+    return copy;
+  }
+
+  function pushUndoSnapshot(label = '') {
+    if (isUndoingOperation || isApplyingRemoteState) return;
+    const snap = stripTransientState(db);
+    const last = opUndoStack[opUndoStack.length - 1];
+    const snapStr = JSON.stringify(snap);
+    if (last && last.raw === snapStr) return;
+    opUndoStack.push({
+      raw: snapStr,
+      data: snap,
+      at: nowStr(),
+      label
+    });
+    if (opUndoStack.length > UNDO_STACK_MAX) {
+      opUndoStack.shift();
+    }
+    updateUndoButtonState();
+  }
+
+  function updateUndoButtonState() {
+    const btn = document.getElementById('undo-op-btn');
+    if (!btn) return;
+    const hasUndo = opUndoStack.length > 1;
+    btn.disabled = !hasUndo;
+    btn.style.opacity = hasUndo ? '1' : '0.45';
+    btn.style.cursor = hasUndo ? 'pointer' : 'not-allowed';
+    btn.title = hasUndo
+      ? `تراجع عن آخر عملية (${opUndoStack.length} خطوة متاحة)`
+      : 'لا توجد عملية سابقة للتراجع عنها';
+  }
+
+  function undoLastOperation() {
+    if (!opUndoStack.length) {
+      alert('لا توجد عملية سابقة للتراجع عنها.');
+      return;
+    }
+    if (opUndoStack.length <= 1) {
+      alert('وصلت إلى أقدم حالة محفوظة في هذه الجلسة.');
+      return;
+    }
+    if (!confirm('هل تريد التراجع عن آخر عملية قمت بها والرجوع للخطوة السابقة؟')) return;
+
+    opUndoStack.pop();
+    const prevEntry = opUndoStack[opUndoStack.length - 1];
+    isUndoingOperation = true;
+    const preserveSession = {
+      setupUnlocked: !!(db.setupLock && db.setupLock.unlockedSession),
+      privRevealed: !!(db.balancePrivacy && db.balancePrivacy.revealedSession)
+    };
+    db = JSON.parse(prevEntry.raw);
+    if (!db.wallets) db.wallets = { cash: 0, vfcash: 0, instapay: 0, pos: 0 };
+    if (db.wallets.pos === undefined) db.wallets.pos = 0;
+    if (!db.epayOpenings) db.epayOpenings = {};
+    if (!Array.isArray(db.epaySettlements)) db.epaySettlements = [];
+    if (!db.setupLock) db.setupLock = { locked: false, pin: '', unlockedSession: true };
+    if (!db.balancePrivacy) db.balancePrivacy = { pin: '', revealedSession: false };
+    if (db.balancePrivacy.pin) db.balancePrivacy.revealedSession = preserveSession.privRevealed;
+    if (db.setupLock.locked) db.setupLock.unlockedSession = preserveSession.setupUnlocked;
+
     ensureMetaStamp();
-    if (!isApplyingRemoteState) db._meta.updatedAt = Date.now();
+    db._meta.updatedAt = Date.now();
     localStorage.setItem(DB_KEY, JSON.stringify(db));
+    scheduleCloudPush();
+    refreshAll();
+    isUndoingOperation = false;
+    updateUndoButtonState();
+    alert('تم التراجع عن آخر عملية بنجاح.');
+  }
+
+  let lastCommittedRaw = '';
+
+  function saveDB() {
+    if (!isApplyingRemoteState && !isUndoingOperation && lastCommittedRaw) {
+      const topEntry = opUndoStack[opUndoStack.length - 1];
+      if (!topEntry || topEntry.raw !== lastCommittedRaw) {
+        opUndoStack.push({ raw: lastCommittedRaw, at: nowStr() });
+        if (opUndoStack.length > UNDO_STACK_MAX) opUndoStack.shift();
+      }
+    }
+    ensureMetaStamp();
+    if (!isApplyingRemoteState && !isUndoingOperation) {
+      db._meta.updatedAt = Date.now();
+    }
+    const serialized = JSON.stringify(db);
+    localStorage.setItem(DB_KEY, serialized);
+    lastCommittedRaw = serialized;
     hasUnsavedBackupChanges = true;
+    updateUndoButtonState();
     scheduleAutoBackup();
     scheduleCloudPush();
   }
@@ -1650,6 +1768,8 @@
     }
     ensureCurrentMonthEpayOpening();
     checkPeriodRollover(true);
+    lastCommittedRaw = JSON.stringify(db);
+    opUndoStack = [{ raw: lastCommittedRaw, at: nowStr() }];
   }
 
   // =========================================================================
@@ -1709,7 +1829,15 @@
       return;
     }
     const newId = 'ACC-' + Date.now().toString().slice(-6) + Math.floor(Math.random() * 10);
-    db.accounts.push({ id: newId, cat, name, balance: Math.max(0, bal) });
+    const cleanBal = Math.max(0, bal);
+    db.accounts.push({ id: newId, cat, name, balance: cleanBal });
+    const curM = monthStr();
+    ensureCurrentMonthEpayOpening();
+    if (db.epayOpenings && db.epayOpenings[curM]) {
+      if (!Array.isArray(db.epayOpenings[curM].items)) db.epayOpenings[curM].items = [];
+      db.epayOpenings[curM].items.push({ id: newId, cat, name, balance: cleanBal });
+      db.epayOpenings[curM].total = (Number(db.epayOpenings[curM].total) || 0) + cleanBal;
+    }
     syncLegacyWalletsFromAccounts();
     document.getElementById('acc-new-name').value = '';
     document.getElementById('acc-new-balance').value = 0;
@@ -1792,8 +1920,16 @@
       .filter(s => (s.month || '') === curM)
       .reduce((sum, s) => sum + (Number(s.epayProfit) || 0), 0);
 
-    const netAccFlow = accSalesPaid + custCollections - supPayments - monthExpenses - cashReturns + prevSettledProfit;
-    return { accSalesPaid, custCollections, supPayments, monthExpenses, cashReturns, prevSettledProfit, netAccFlow };
+    const capitalIn = (db.treasuryLogs || [])
+      .filter(l => (l.desc || '').startsWith('إيداع رأس مال') && (l.inAmt > 0))
+      .reduce((sum, l) => sum + (Number(l.inAmt) || 0), 0);
+
+    const personalOut = (db.treasuryLogs || [])
+      .filter(l => (l.desc || '').startsWith('مسحوبات شخصية') && (l.outAmt > 0))
+      .reduce((sum, l) => sum + (Number(l.outAmt) || 0), 0);
+
+    const netAccFlow = accSalesPaid + custCollections + capitalIn - supPayments - monthExpenses - cashReturns - personalOut + prevSettledProfit;
+    return { accSalesPaid, custCollections, capitalIn, supPayments, monthExpenses, cashReturns, personalOut, prevSettledProfit, netAccFlow };
   }
 
   function captureCurrentAsMonthOpening() {
@@ -1858,6 +1994,107 @@
     refreshAll();
   }
 
+  function setSingleTotalOpeningCapital(mode) {
+    ensureCustomAccounts();
+    const inp = document.getElementById('epay-single-capital-input');
+    const val = parseFloat(inp?.value);
+    if (isNaN(val) || val < 0) {
+      alert('يرجى إدخال مبلغ صحيح.');
+      return;
+    }
+    const curM = monthStr();
+    ensureCurrentMonthEpayOpening();
+    const prevTotal = Number(db.epayOpenings[curM].total) || 0;
+    const newTotal = mode === 'add' ? (prevTotal + val) : val;
+
+    if (mode === 'add' && val <= 0) {
+      alert('يرجى إدخال مبلغ أكبر من صفر للإضافة على القديم.');
+      return;
+    }
+
+    const confirmMsg = mode === 'add'
+      ? `إضافة ${fmt(val)} ج على إجمالي البداية القديم (${fmt(prevTotal)} ج) ليصبح الإجمالي الجديد ${fmt(newTotal)} ج؟`
+      : `اعتماد ${fmt(newTotal)} ج كإجمالي رأس مال البداية لشهر ${curM}؟`;
+    if (!confirm(confirmMsg)) return;
+
+    db.epayOpenings[curM].total = newTotal;
+    db.epayOpenings[curM].manualTotalMode = true;
+    db.epayOpenings[curM].setAt = nowStr();
+    db.epayOpenings[curM].setAtMs = Date.now();
+
+    if (inp) inp.value = '';
+    saveDB();
+    refreshAll();
+  }
+
+  function openAddCapitalToOpeningModal() {
+    ensureCustomAccounts();
+    const curM = monthStr();
+    const opts = (db.accounts || []).map(a => `<option value="${a.id}">${a.name} (${ACC_CAT_LABELS[a.cat] || a.cat}) — الحالي: ${fmt(a.balance)} ج</option>`).join('');
+    const html = `
+      <div class="alert alert-info" style="margin-bottom:12px; font-size:12.5px;">
+        أي مبلغ تضاف هنا يُسجَّل كـ <strong>بداية / إيداع رأس مال</strong> لشهر <strong>${curM}</strong> ويُضاف لرصيد الحساب ولرأس مال البداية بحيث <strong>لا يُحسب كربح</strong> في تصفية الدفع الإلكتروني.
+      </div>
+      <div class="form-row">
+        <div class="form-group" style="flex:2;">
+          <label>الحساب / الخط / الدرج *</label>
+          <select id="cap-open-acc-id">${opts}</select>
+        </div>
+        <div class="form-group">
+          <label>المبلغ (جنيه) *</label>
+          <input type="number" id="cap-open-amt" min="0.01" step="any" placeholder="مثال: 5000" />
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:14px;">
+        <label>ملاحظة (اختياري)</label>
+        <input type="text" id="cap-open-note" placeholder="مثال: بداية رأس مال / دعم سيولة..." />
+      </div>
+      <button type="button" class="btn btn-success" style="width:100%; justify-content:center; padding:10px;" onclick="saveCapitalToOpening()">
+        اعتماد المبلغ كبداية رأس مال
+      </button>
+    `;
+    openModal('إضافة بداية / رأس مال (لا يُحسب كربح)', html);
+  }
+
+  function saveCapitalToOpening() {
+    ensureCustomAccounts();
+    const accId = document.getElementById('cap-open-acc-id')?.value || '';
+    const amt = parseFloat(document.getElementById('cap-open-amt')?.value);
+    const note = (document.getElementById('cap-open-note')?.value || '').trim();
+    if (!accId || isNaN(amt) || amt <= 0) {
+      alert('يرجى اختيار الحساب وإدخال مبلغ صحيح أكبر من صفر.');
+      return;
+    }
+    const acc = db.accounts.find(a => a.id === accId);
+    if (!acc) return;
+
+    acc.balance = (Number(acc.balance) || 0) + amt;
+    syncLegacyWalletsFromAccounts();
+
+    const curM = monthStr();
+    ensureCurrentMonthEpayOpening();
+    if (db.epayOpenings && db.epayOpenings[curM]) {
+      if (!Array.isArray(db.epayOpenings[curM].items)) db.epayOpenings[curM].items = [];
+      const foundOp = db.epayOpenings[curM].items.find(x => x.id === acc.id);
+      if (foundOp) foundOp.balance = (Number(foundOp.balance) || 0) + amt;
+      else db.epayOpenings[curM].items.push({ id: acc.id, cat: acc.cat, name: acc.name, balance: amt });
+      db.epayOpenings[curM].total = (Number(db.epayOpenings[curM].total) || 0) + amt;
+    }
+
+    db.treasuryLogs.unshift({
+      date: nowStr(),
+      desc: `إيداع رأس مال (${acc.name}): ${note || 'بداية / دعم رأس مال'}`,
+      method: acc.cat,
+      inAmt: amt,
+      outAmt: 0
+    });
+
+    saveDB();
+    closeModal();
+    refreshAll();
+    alert(`تم اعتماد ${fmt(amt)} ج كبداية رأس مال في (${acc.name}) ولن يُحسب كربح.`);
+  }
+
   function renderEpaySection() {
     ensureCustomAccounts();
     const curM = monthStr();
@@ -1872,7 +2109,9 @@
 
     const opBreak = document.getElementById('epay-opening-breakdown');
     if (opBreak) {
-      if (Array.isArray(op.items) && op.items.length) {
+      if (op.manualTotalMode) {
+        opBreak.innerHTML = `<span class="badge-ok">مضبوط كرقم إجمالي موحّد</span> &nbsp; آخر تحديث: ${op.setAt || ''}`;
+      } else if (Array.isArray(op.items) && op.items.length) {
         opBreak.innerHTML = op.items.map(it => `${it.name}: <strong>${fmtSecret(it.balance)}</strong>`).join(' &nbsp;|&nbsp; ');
       } else {
         opBreak.innerHTML = `الإجمالي: <strong>${fmtSecret(op.total)}</strong>`;
@@ -1939,6 +2178,15 @@
     const monthAccProfit = st.monthlyAccProfit;
     const monthExpenses = st.monthlyExpenses;
     const finalShopMonthProfit = (monthAccProfit + epayProfit) - monthExpenses;
+
+    const afterProfitDisp = document.getElementById('epay-after-profit-total-display');
+    const hasAnyActualTyped = Array.from(document.querySelectorAll('.epay-actual-inp')).some(i => i.value.trim() !== '');
+    const effectiveMonthProfit = hasAnyActualTyped ? finalShopMonthProfit : st.monthlyNetProfit;
+    const totalAfterNewProfits = openingTotal + effectiveMonthProfit;
+    if (afterProfitDisp) {
+      afterProfitDisp.textContent = fmtSecret(totalAfterNewProfits);
+      afterProfitDisp.style.color = totalAfterNewProfits >= openingTotal ? '#15803d' : 'var(--danger)';
+    }
 
     box.style.background = finalShopMonthProfit >= 0 ? '#f0fdf4' : '#fef2f2';
     box.style.borderColor = finalShopMonthProfit >= 0 ? '#86efac' : '#fecaca';
@@ -2020,6 +2268,20 @@
       if (acc) acc.balance = b.balance;
     });
     syncLegacyWalletsFromAccounts();
+
+    // Roll forward updated capital base after profits for upcoming months
+    const stNow = calcPeriodStats();
+    const updatedBaseAfterProfits = openingTotal + ((stNow.monthlyAccProfit + epayProfit) - stNow.monthlyExpenses);
+    const dNext = new Date();
+    dNext.setMonth(dNext.getMonth() + 1);
+    const nextM = monthStr(dNext);
+    db.epayOpenings[nextM] = {
+      items: breakdownList.map(x => ({ id: x.id, cat: x.cat, name: x.name, balance: x.balance })),
+      total: Math.max(0, updatedBaseAfterProfits),
+      manualTotalMode: true,
+      setAt: nowStr(),
+      setAtMs: Date.now()
+    };
 
     db.treasuryLogs.unshift({
       date: nowStr(),
@@ -2271,6 +2533,32 @@
   }
 
   let activeSectionId = 'dashboard';
+  const sectionHistoryStack = ['dashboard'];
+  let isNavigatingBack = false;
+
+  function updateBackButtonState() {
+    const btn = document.getElementById('nav-back-btn');
+    if (!btn) return;
+    const canGoBack = sectionHistoryStack.length > 1;
+    btn.disabled = !canGoBack;
+    btn.style.opacity = canGoBack ? '1' : '0.45';
+    btn.style.cursor = canGoBack ? 'pointer' : 'not-allowed';
+  }
+
+  function goBackSection() {
+    if (sectionHistoryStack.length <= 1) return;
+    sectionHistoryStack.pop();
+    const prevId = sectionHistoryStack[sectionHistoryStack.length - 1] || 'dashboard';
+    const targetBtn = Array.from(document.querySelectorAll('.nav-btn')).find(b => {
+      const oc = b.getAttribute('onclick') || '';
+      return oc.includes(`'${prevId}'`);
+    });
+    isNavigatingBack = true;
+    showSection(prevId, targetBtn || null);
+    isNavigatingBack = false;
+    updateBackButtonState();
+    updateUndoButtonState();
+  }
 
   function refreshActiveSection(sectionId = activeSectionId) {
     updateSetupModeUI();
@@ -2302,7 +2590,11 @@
   }
 
   function showSection(id, btn) {
+    if (!isNavigatingBack && activeSectionId !== id) {
+      sectionHistoryStack.push(id);
+    }
     activeSectionId = id;
+    updateBackButtonState();
     document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
     document.getElementById('sec-' + id).classList.add('active');
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
@@ -2821,6 +3113,8 @@
     const ip = parseFloat(document.getElementById('pay-instapay').value) || 0;
     document.getElementById('pay-credit').value = Math.max(0, net - (cash + vf + ip)).toFixed(2);
     updateSaleCustomerDebtBox();
+    updateBackButtonState();
+    updateUndoButtonState();
   }
 
   function fillFullCash() {
@@ -4715,6 +5009,8 @@
     renderShortagesPage();
     renderStocktake();
     updateSaleCustomerDebtBox();
+    updateBackButtonState();
+    updateUndoButtonState();
   }
 
   loadDB();
